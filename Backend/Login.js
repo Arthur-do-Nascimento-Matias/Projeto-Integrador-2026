@@ -3,6 +3,7 @@ import { renovarEnergia, consultar } from './Energia.js'
 import mysql from 'mysql2';
 import bcrypt from 'bcrypt'
 import crypto from 'crypto'
+import Conexao from './Conexao.js';
 
 class Login {
 
@@ -12,15 +13,7 @@ class Login {
 
         return new Promise((resolve, reject) => {
 
-        const connection = mysql.createConnection({
-            host: process.env.DB_HOST || '127.0.0.1',
-            port: Number(process.env.DB_PORT || 3306),
-            user: process.env.DB_USER || 'root',
-            password: process.env.DB_PASSWORD || '',
-            database: process.env.DB_NAME || 'integrador',
-        });
-
-            connection.connect()
+        const connection = Conexao.connect()
 
             const sql = `
                 SELECT

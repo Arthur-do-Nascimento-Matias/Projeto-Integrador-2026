@@ -9,7 +9,7 @@ import Sequencia from './Sequencia.js'
 import Conexao from './Conexao.js'
 import Livros from './Livros.js'
 import ChatBot from './chatBot.js'
-//import Email from './Email.js'
+import Email from './Email.js'
 import Cadastro from './Cadastro.js'
 import Login from './Login.js'
 import Redacoes from './Redacoes.js'
@@ -17,6 +17,9 @@ import Http from './utils/http.js'
 import Feed from './Feed.js'
 import Missoes from './Missoes.js'
 import Provas from './Provas.js'
+import Atividades from './Atividades.js';
+import Perfil from './Perfil.js';
+import Ranking from './Ranking.js';
 
 import { error } from 'console'
 import { json } from 'stream/consumers'
@@ -143,7 +146,7 @@ async function responderTrilha(dados, res) {
         return;
     }
     try {
-        const con = await Conexao.criarTrilha(idMateria, idUser);
+        const con = await Atividades.criarTrilha(idMateria, idUser);
         if (!Array.isArray(con?.indices)) {
             throw new Error('A consulta da trilha não retornou a lista de perguntas.');
         }
@@ -256,7 +259,7 @@ if (rota.pathname === '/redacoes/rascunho' && req.method === 'POST') {
                 Http.responderJson(res, 400, { ok: false, message: 'Escolha um mascote e uma cor válidos.' });
                 return;
             }
-            const resultado = await Conexao.atualizarAparencia({
+            const resultado = await Perfil.atualizarAparencia({
                 id: idUsuario, foto: dados.foto, cor_fundo: dados.cor_fundo
             });
             if (!resultado.affectedRows) {
@@ -775,7 +778,7 @@ if (rota.pathname === '/redacoes/rascunho' && req.method === 'POST') {
             res.writeHead(200, {
                 'Content-Type': 'application/json; charset=utf-8'
             })
-            Conexao.getAtividades(param)
+            Atividades.getAtividades(param)
                 .then(con => {
                     if (con.concluido) {
                         res.end(JSON.stringify({
@@ -802,7 +805,7 @@ if (rota.pathname === '/redacoes/rascunho' && req.method === 'POST') {
         if (rota.pathname == "/posicao") {
             try {
                 console.log('posicao')
-                let posicao = await Conexao.getPosicao(param.idUser)
+                let posicao = await Ranking.getPosicao(param.idUser)
                 console.log(posicao)
                 res.writeHead(200, {
                     "Content-Type": "application/json; charset=utf-8"
@@ -815,7 +818,7 @@ if (rota.pathname === '/redacoes/rascunho' && req.method === 'POST') {
         }
         if (rota.pathname === "/ranking") {
             console.log('ranking')
-            Conexao.getRanking()
+            Ranking.getRanking()
                 .then((ranking) => {
                     const participantes = ranking.map((usuario) => ({
                         id: usuario.id_usuario,
@@ -860,7 +863,7 @@ if (rota.pathname === '/redacoes/rascunho' && req.method === 'POST') {
                 }))
                 return
             }
-            Conexao.buscarOuCriarMissoes(idUsuario)
+            Missoes.buscarOuCriarMissoes(idUsuario)
                 .then(con => {
                     res.writeHead(200, {
                         'Content-Type':
@@ -907,7 +910,7 @@ if (rota.pathname === '/redacoes/rascunho' && req.method === 'POST') {
                 }))
                 return
             }
-            Conexao.getPerfil(idUsuario)
+            Perfil.getPerfil(idUsuario)
                 .then(usuario => {
                     if (!usuario) {
                         res.writeHead(404, {
@@ -1220,7 +1223,7 @@ else if (req.method == 'POST') {
                         })
                         return
                     }
-                    const resultado = await Conexao.atualizarAtividade({
+                    const resultado = await Atividades.atualizarAtividade({
                         ...dados,
                         id: idUsuario
                     })
@@ -1315,7 +1318,7 @@ else if (req.method == 'POST') {
             req.on("end", async () => {
                 try {
                     const dados = JSON.parse(body);
-                    await Conexao.mudarNome(dados);
+                    await Perfil.mudarNome(dados);
                     res.writeHead(200, {
                         "Content-Type": "application/json; charset=utf-8"
                     });
@@ -1340,7 +1343,7 @@ else if (req.method == 'POST') {
             req.on("end", async () => {
                 try {
                     const dados = JSON.parse(body);
-                    await Conexao.mudarPerfil(dados);
+                    await Perfil.mudarPerfil(dados);
                     res.writeHead(200, {
                         "Content-Type": "application/json; charset=utf-8"
                     });
@@ -1365,7 +1368,7 @@ else if (req.method == 'POST') {
             req.on("end", async () => {
                 try {
                     const dados = JSON.parse(body);
-                    await Conexao.atualizarFoto(dados);
+                    await Perfil.atualizarFoto(dados);
                     res.writeHead(200, {
                         "Content-Type": "application/json; charset=utf-8"
                     });
@@ -1401,7 +1404,7 @@ else if (req.method == 'POST') {
                 }))
                 return
             }
-            Conexao.buscarOuCriarMissoes(idUsuario)
+            Missoes.buscarOuCriarMissoes(idUsuario)
                 .then(con => {
                     res.writeHead(200, {
                         'Content-Type':

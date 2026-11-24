@@ -205,6 +205,7 @@ class Missoes {
     }
 
     static async processar(idUsuario, evento = null) {
+        console.log('[MISSÕES] Iniciando:', idUsuario);
         await Missoes.preparar()
 
         const conexao = Conexao.connect()
@@ -214,19 +215,18 @@ class Missoes {
                 conexao,
                 'START TRANSACTION'
             )
-
+console.log('[MISSÕES] Transação iniciada:', idUsuario);
             // Serializa as atualizações da mesma conta.
             const usuarios = await consultar(
                 conexao,
                 `
-                SELECT id_usuario
-                FROM usuarios
-                WHERE id_usuario = ?
-                FOR UPDATE
+                    SELECT id_usuario
+                    FROM usuarios
+                    WHERE id_usuario = ?
                 `,
                 [idUsuario]
             )
-
+console.log('[MISSÕES] Usuário bloqueado:', idUsuario);
             if (!usuarios.length) {
                 throw erroCliente(
                     'Usuário não encontrado.'
@@ -348,52 +348,57 @@ class Missoes {
                     concluida &&
                     !recompensaEntregue
                 ) {
-                    const xp =
-                        Number(missao.xp_recompensa) || 0
+                const xp = Number(missao.xp_recompensa) || 0;
 
-                    await consultar(
-                        conexao,
-                        `
+                // Tenta marcar a recompensa como entregue.
+                // Somente uma requisição conseguirá fazer isso.
+                const recompensa = await consultar(
+                    conexao,
+                    `
                         UPDATE usuarios_missoes
                         SET recompensa_entregue = 1
                         WHERE id_usuario_missao = ?
-                        `,
-                        [missao.id_usuario_missao]
-                    )
+                        AND recompensa_entregue = 0
+                    `,
+                    [missao.id_usuario_missao]
+                );
+
+                // Só concede XP se esta requisição conseguiu marcar a recompensa.
+                if (recompensa.affectedRows === 1) {
 
                     await consultar(
                         conexao,
                         `
-                        UPDATE usuarios
-                        SET
-                            xp = xp + ?,
-                            xp_semanal = xp_semanal + ?
-                        WHERE id_usuario = ?
+                            UPDATE usuarios
+                            SET
+                                xp = xp + ?,
+                                xp_semanal = xp_semanal + ?
+                            WHERE id_usuario = ?
                         `,
                         [xp, xp, idUsuario]
-                    )
+                    );
 
                     await consultar(
                         conexao,
                         `
-                        INSERT INTO historico_xp (
-                            id_usuario,
-                            xp_ganho,
-                            origem
-                        )
-                        VALUES (?, ?, ?)
+                            INSERT INTO historico_xp (
+                                id_usuario,
+                                xp_ganho,
+                                origem
+                            )
+                            VALUES (?, ?, ?)
                         `,
                         [
                             idUsuario,
                             xp,
                             `missao:${missao.id_usuario_missao}`
                         ]
-                    )
+                    );
 
-                    xpGanho += xp
+                    xpGanho += xp;
                 }
             }
-
+        }
             const resultado = await Missoes.buscar(
                 conexao,
                 idUsuario
@@ -728,6 +733,121 @@ class Missoes {
         // Este registro serve apenas para acompanhar missões diárias.
 
         return registrado
+    }
+    static buscarOuCriarMissoes(idUsuario) {
+        return new Promise((resolve, reject) => {
+            const connection = Conexao.connect();
+            const sqlBuscar = `
+                SELECT
+                    um.id_usuario_missao,
+                    um.id_usuario,
+                    um.id_missao,
+                    um.data_missao,
+                    um.progresso,
+                    um.concluida,
+                    um.concluida_em,
+                    um.recompensa_entregue,
+                    m.missao,
+                    m.descricao,
+                    m.tipo,
+                    m.meta,
+                    m.xp_recompensa
+                FROM usuarios_missoes AS um
+                INNER JOIN missoes AS m
+                    ON m.id_missao = um.id_missao
+                WHERE um.id_usuario = ?
+                    AND um.data_missao = CURDATE()
+                ORDER BY um.id_usuario_missao
+            `;
+            connection.query(
+                sqlBuscar,
+                [idUsuario],
+                (erroBusca, missoesDoDia) => {
+                    if (erroBusca) {
+                        connection.end();
+                        return reject(erroBusca);
+                    }
+                    if (missoesDoDia.length > 0) {
+                        connection.end();
+                        return resolve({
+                            missoes: missoesDoDia
+                        });
+                    }
+                    const sqlSorteio = `
+                        SELECT
+                            id_missao,
+                            missao,
+                            descricao,
+                            tipo,
+                            meta,
+                            xp_recompensa
+                        FROM missoes
+                        WHERE ativa = 1
+                        ORDER BY RAND()
+                        LIMIT 3
+                    `;
+                    connection.query(
+                        sqlSorteio,
+                        (erroSorteio, missoesSorteadas) => {
+                            if (erroSorteio) {
+                                connection.end();
+                                return reject(erroSorteio);
+                            }
+                            if (missoesSorteadas.length < 3) {
+                                connection.end();
+                                return reject(
+                                    new Error(
+                                        'Não existem três missões ativas disponíveis.'
+                                    )
+                                );
+                            }
+                            const valores = missoesSorteadas.map((missao) => [
+                                idUsuario,
+                                missao.id_missao,
+                                new Date(),
+                                0,
+                                0,
+                                0
+                            ]);
+                            const sqlInserir = `
+                                INSERT INTO usuarios_missoes (
+                                    id_usuario,
+                                    id_missao,
+                                    data_missao,
+                                    progresso,
+                                    concluida,
+                                    recompensa_entregue
+                                )
+                                VALUES ?
+                            `;
+                            connection.query(
+                                sqlInserir,
+                                [valores],
+                                (erroInsercao) => {
+                                    if (erroInsercao) {
+                                        connection.end();
+                                        return reject(erroInsercao);
+                                    }
+                                    connection.query(
+                                        sqlBuscar,
+                                        [idUsuario],
+                                        (erroFinal, resultadoFinal) => {
+                                            connection.end();
+                                            if (erroFinal) {
+                                                return reject(erroFinal);
+                                            }
+                                            resolve({
+                                                missoes: resultadoFinal
+                                            });
+                                        }
+                                    );
+                                }
+                            );
+                        }
+                    );
+                }
+            );
+        });
     }
 }
 

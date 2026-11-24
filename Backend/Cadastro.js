@@ -2,6 +2,7 @@ import { DIA_ENERGIA_SQL } from './Energia.js'
 import mysql from 'mysql2'
 import bcrypt from 'bcrypt'
 import Email from './Email.js'
+import Conexao from './Conexao.js'
 
 class Cadastro {
 
@@ -12,15 +13,7 @@ class Cadastro {
 
         return new Promise((resolve, reject) => {
 
-          const connection = mysql.createConnection({
-            host: process.env.DB_HOST || '127.0.0.1',
-            port: Number(process.env.DB_PORT || 3306),
-            user: process.env.DB_USER || 'root',
-            password: process.env.DB_PASSWORD || '',
-            database: process.env.DB_NAME || 'integrador',
-        });
-
-            connection.connect()
+            Conexao.connect()
 
             const sqlVerificador = `
                 SELECT nome_de_usuario, email
@@ -150,15 +143,7 @@ class Cadastro {
                 10
             )
 
-          const connection = mysql.createConnection({
-            host: process.env.DB_HOST || '127.0.0.1',
-            port: Number(process.env.DB_PORT || 3306),
-            user: process.env.DB_USER || 'root',
-            password: process.env.DB_PASSWORD || '',
-            database: process.env.DB_NAME || 'integrador',
-        });
-
-            connection.connect()
+            Conexao.connect()
 
             const sql = `
                 INSERT INTO usuarios

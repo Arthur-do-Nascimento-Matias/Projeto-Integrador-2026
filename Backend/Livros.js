@@ -1,4 +1,5 @@
 import mysql from 'mysql2'
+import Conexao from './Conexao.js'
 
 class Livros{
 
@@ -6,16 +7,7 @@ class Livros{
 
     return new Promise((resolve, reject) => {
 
-      const connection = mysql.createConnection({
-            host: process.env.DB_HOST || '127.0.0.1',
-            port: Number(process.env.DB_PORT || 3306),
-            user: process.env.DB_USER || 'root',
-            password: process.env.DB_PASSWORD || '',
-            database: process.env.DB_NAME || 'integrador',
-
-        });
-
-        connection.connect()
+      const connection = Conexao.connect()
 
         const sql = `
             SELECT capaLivro, idLivro, NomeLivro, autorLivro
@@ -54,16 +46,7 @@ class Livros{
 
         return new Promise((resolve, reject) => {
 
-      const connection = mysql.createConnection({
-            host: process.env.DB_HOST || '127.0.0.1',
-            port: Number(process.env.DB_PORT || 3306),
-            user: process.env.DB_USER || 'root',
-            password: process.env.DB_PASSWORD || '',
-            database: process.env.DB_NAME || 'integrador',
-
-        });
-
-        connection.connect()
+      const connection = Conexao.connect()
 
         let idLivro = param.id
 
