@@ -4,15 +4,11 @@ import { expirarOfensiva } from "./Ofensiva.js";
 
 class Perfil {
     static async getPerfil(idUsuario) {
-        const renovacao = Conexao.connect();
-        try {
-            await renovarEnergia(renovacao, idUsuario);
-            await expirarOfensiva(renovacao, idUsuario);
-        } finally {
-            renovacao.end();
-        }
-        return new Promise((resolve, reject) => {
-            const connection = Conexao.connect();
+        const connection = await Conexao.connect();
+
+        await renovarEnergia(connection, idUsuario);
+        await expirarOfensiva(connection, idUsuario);
+
             const sql = `
                         SELECT
                             id_usuario,
@@ -42,99 +38,85 @@ class Perfil {
                         WHERE id_usuario = ?
                         LIMIT 1;
             `;
-            connection.query(sql, [idUsuario], (error, results) => {
-                connection.end();
-                if (error) {
-                    console.error('Erro ao buscar perfil:', error);
-                    return reject(error);
-                }
-                if (!results || results.length === 0) {
-                    return resolve(null);
-                }
-                const usuario = results[0];
-                resolve(usuario);
-            });
-        });
+
+            const [results] = await connection.execute(sql, [idUsuario])
+
+            if (!results || results.length === 0) {
+                return(null);
+            }
+
+            const usuario = results[0];
+            return(usuario);
     }
-    static mudarNome(dados) {
-        return new Promise((resolve, reject) => {
-            const connection = Conexao.connect();
+    static async mudarNome(dados) {
+            const connection = await Conexao.connect();
             const sql = `
                 UPDATE usuarios
                 SET nome_de_exibicao = ?
                 WHERE id_usuario = ?
             `;
-            connection.query(
-                sql,
-                [dados.nome, dados.id],
-                (error, results) => {
-                    connection.end();
-                    if (error) {
-                        console.error('Erro ao atualizar perfil:', error);
-                        return reject(error);
-                    }
-                    resolve(results);
-                }
-            );
-        })
+
+            const [results] = await connection.execute(
+                sql, 
+                [
+                    dados.nome,
+                    dados.id
+                ]
+            )
+
+            return results
     }
-    static mudarPerfil(dados) {
-        return new Promise((resolve, reject) => {
-            const connection = Conexao.connect();
+    static async mudarPerfil(dados) {
+            const connection = await Conexao.connect();
             const sql = `
                 UPDATE usuarios
                 SET bio = ?
                 WHERE id_usuario = ?
             `;
-            connection.query(
+
+            const [results] = await connection.execute(
                 sql,
-                [dados.bio, dados.id],
-                (error, results) => {
-                    connection.end();
-                    if (error) {
-                        console.error('Erro ao atualizar perfil:', error);
-                        return reject(error);
-                    }
-                    resolve(results);
-                }
-            );
-        });
+                [
+                    dados.bio,
+                    dados.id
+                ])
+                return results
     }
-    static atualizarFoto(dados) {
-        return new Promise((resolve, reject) => {
-            const connection = Conexao.connect();
+
+    static async atualizarFoto(dados) {
+            const connection = await Conexao.connect();
             const sql = `
                 UPDATE usuarios
                 SET foto_perfil_texto = ?
                 WHERE id_usuario = ?
             `;
-            connection.query(
+
+            const [results] = await connection.execute(
                 sql,
-                [dados.foto, dados.id],
-                (error, results) => {
-                    connection.end();
-                    if (error) {
-                        console.error('Erro ao atualizar foto:', error);
-                        return reject(error);
-                    }
-                    resolve(results);
-                }
-            );
-        });
+                [
+                    dados.foto,
+                    dados.id
+                ])
+
+            return results
     }
-    static atualizarAparencia(dados) {
-        return new Promise((resolve, reject) => {
-            const connection = Conexao.connect();
-            connection.query(
-                'UPDATE usuarios SET foto_perfil_texto = ?, cor_fundo = ? WHERE id_usuario = ?',
-                [dados.foto, dados.cor_fundo, dados.id],
-                (error, results) => {
-                    connection.end();
-                    if (error) return reject(error);
-                    resolve(results);
-                }
-            );
-        });
+    static async atualizarAparencia(dados) {
+            const connection = await Conexao.connect();
+
+            const sql = `UPDATE usuarios 
+                            SET foto_perfil_texto = ?, 
+                            cor_fundo = ? 
+                            WHERE id_usuario = ?`
+
+            const [results] = await connection.execute(
+                sql,
+                [
+                    dados.foto,
+                    dados.cor_fundo,
+                    dados.id
+                ])
+
+            return results
     }
 }
 

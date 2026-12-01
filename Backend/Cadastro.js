@@ -1,5 +1,4 @@
 import { DIA_ENERGIA_SQL } from './Energia.js'
-import mysql from 'mysql2'
 import bcrypt from 'bcrypt'
 import Email from './Email.js'
 import Conexao from './Conexao.js'
@@ -8,131 +7,102 @@ class Cadastro {
 
     // Guarda temporariamente os cadastros que ainda não foram verificados
     static verificacoes = new Map()
-
     static async cadastrar(dados) {
-
-        return new Promise((resolve, reject) => {
-
-            Conexao.connect()
-
+            const connection = await Conexao.connect()
             const sqlVerificador = `
                 SELECT nome_de_usuario, email
                 FROM usuarios
                 WHERE email = ? OR nome_de_usuario = ?
             `
-
-            connection.query(
-                sqlVerificador,
-                [dados.email, dados.nomeUsuario],
-                async function (error, results) {
-
-                    if (error) {
-                        connection.end()
-                        reject(error)
-                        return
-                    }
-
-                    if (results.length > 0) {
-
-                        if (results[0].email === dados.email) {
-                            connection.end()
-                            resolve({
-                                ok: false,
-                                message: 'Email já cadastrado'
-                            })
-                            return
-                        }
-
-                        if (results[0].nome_de_usuario === dados.nomeUsuario) {
-                            connection.end()
-                            resolve({
-                                ok: false,
-                                message: 'Nome de usuário já cadastrado'
-                            })
-                            return
-                        }
-                    }
-
-                    // Gera um código de 6 dígitos
-                    const codigo = Math.floor(
-                        100000 + Math.random() * 900000
-                    ).toString()
-
-                    // Expira em 10 minutos
-                    const expira = Date.now() + 10 * 60 * 1000
-
-                    // Guarda TODOS os dados originais
-                    Cadastro.verificacoes.set(dados.email, {
-                        dados,
-                        codigo,
-                        expira
-                    })
-
-                    connection.end()
-
-                    try {
-
-                        await Email.enviarCodigo(
-                            dados.email,
-                            codigo
-                        )
-
-                        resolve({
-                            ok: true,
-                            message: 'Código enviado para o email'
-                        })
-
-                    } catch (erro) {
-
-                        // Se o email falhar, remove a verificação
-                        Cadastro.verificacoes.delete(dados.email)
-
-                        console.error(erro)
-
-                        resolve({
-                            ok: false,
-                            message: 'Não foi possível enviar o código'
-                        })
+            const [results] = await connection.execute(
+                sqlVerificador, 
+                [dados.email, dados.nomeUsuario]
+            )
+        
+            if (results.length > 0) {
+                if (results.some(usuario => usuario.email === dados.email)) {
+                    return{
+                        ok: false,
+                        message: 'Email já cadastrado'
                     }
                 }
-            )
-        })
-    }
+                if (results.some(usuario => usuario.nome_de_usuario === dados.nomeUsuario)) {
+                    return{
+                        ok: false,
+                        message: 'Nome de usuário já cadastrado'
+                    }
+                }
+            }
+
+            // Gera um código de 6 dígitos
+            const codigo = Math.floor(
+                100000 + Math.random() * 900000
+            ).toString()
+
+            // Expira em 10 minutos
+            const expira = Date.now() + 10 * 60 * 1000
+
+            // Guarda TODOS os dados originais
+            Cadastro.verificacoes.set(dados.email, {
+                dados,
+                codigo,
+                expira
+            })
+
+            try {
+
+                await Email.enviarCodigo(
+                    dados.email,
+                    codigo
+                )
+
+                return{
+                    ok: true,
+                    message: 'Código enviado para o email'
+                }
+
+            } catch (erro) {
+
+                // Se o email falhar, remove a verificação
+                Cadastro.verificacoes.delete(dados.email)
+
+                console.error(erro)
+
+                return{
+                    ok: false,
+                    message: 'Não foi possível enviar o código'
+                }
+            }
+}
 
 
-    static verificarCodigo(dados) {
-
-    return new Promise(async (resolve, reject) => {
+    static async verificarCodigo(dados) {
 
         const verificacao = Cadastro.verificacoes.get(dados.email)
 
         if (!verificacao) {
-            resolve({
+            return{
                 ok: false,
                 message: 'Nenhum código de verificação encontrado'
-            })
-            return
+            }
         }
 
         if (Date.now() > verificacao.expira) {
 
             Cadastro.verificacoes.delete(dados.email)
 
-            resolve({
+            return{
                 ok: false,
                 message: 'O código expirou'
-            })
-            return
+            }
         }
 
         if (dados.codigo !== verificacao.codigo) {
 
-            resolve({
+            return{
                 ok: false,
                 message: 'Código incorreto'
-            })
-            return
-        }
+            }}
 
         const dadosCadastro = verificacao.dados
 
@@ -143,7 +113,7 @@ class Cadastro {
                 10
             )
 
-            Conexao.connect()
+            const connection = await Conexao.connect()
 
             const sql = `
                 INSERT INTO usuarios
@@ -169,48 +139,32 @@ class Cadastro {
                 VALUES (?, ?, 'Este aluno ainda não adicionou uma bio.', ?, ?, 5, ${DIA_ENERGIA_SQL}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
             `
 
-            connection.query(
-                sql,
+            const [results] = await connection.execute(
+                sql, 
                 [
                     dadosCadastro.nomeExibição,
                     dadosCadastro.nomeUsuario,
                     dadosCadastro.email,
                     hash
-                ],
-                function (error, results) {
-
-                    connection.end()
-
-                    if (error) {
-                        console.error(error)
-
-                        resolve({
-                            ok: false,
-                            message: 'Erro ao criar conta'
-                        })
-
-                        return
-                    }
-
-                    Cadastro.verificacoes.delete(dados.email)
-
-                    resolve({
-                        ok: true,
-                        message: 'Conta criada com sucesso'
-                    })
-                }
+                ]
             )
+
+            Cadastro.verificacoes.delete(dados.email)
+
+            return{
+                ok: true,
+                message: 'Conta criada com sucesso'
+            }
 
         } catch (erro) {
 
             console.error(erro)
 
-            resolve({
+            return{
                 ok: false,
                 message: 'Erro ao criar conta'
-            })
+            }
         }
-    })
 }}
 
 export default Cadastro

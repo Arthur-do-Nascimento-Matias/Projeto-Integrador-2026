@@ -1,13 +1,11 @@
 // Todas as datas de energia usam o dia de Brasília (UTC-3).
 export const DIA_ENERGIA_SQL = 'DATE(UTC_TIMESTAMP() - INTERVAL 3 HOUR)';
 
-export function consultar(connection, sql, params = []) {
-    return new Promise((resolve, reject) => {
-        connection.query(sql, params, (erro, resultado) => {
-            if (erro) return reject(erro);
-            resolve(resultado);
-        });
-    });
+export async function consultar(connection, sql, params = []) {
+
+    const [resultado] = await connection.execute(sql, params)
+
+    return resultado
 }
 
 export function renovarEnergia(connection, idUsuario) {

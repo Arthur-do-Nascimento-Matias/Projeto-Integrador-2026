@@ -32,17 +32,9 @@ const TIPOS_EVENTO = [
 
 let preparacao = null
 
-function consultar(conexao, sql, valores = []) {
-    return new Promise((resolve, reject) => {
-        conexao.query(sql, valores, (erro, resultado) => {
-            if (erro) {
-                reject(erro)
-                return
-            }
-
-            resolve(resultado)
-        })
-    })
+async function consultar(conexao, sql, valores = []) {
+    const [results] = await conexao.execute(sql, valores);
+    return results;
 }
 
 function erroCliente(mensagem) {
@@ -131,9 +123,8 @@ class Missoes {
     static preparar() {
         if (!preparacao) {
             preparacao = (async () => {
-                const conexao = Conexao.connect()
+                const conexao = await Conexao.connect()
 
-                try {
                     await consultar(
                         conexao,
                         `
@@ -170,10 +161,8 @@ class Missoes {
                         DEFAULT CHARSET=utf8mb4
                         `
                     )
-                } finally {
-                    conexao.end()
-                }
-            })().catch(erro => {
+                } 
+            )().catch(erro => {
                 preparacao = null
                 throw erro
             })
@@ -204,53 +193,58 @@ class Missoes {
         )
     }
 
-    static async processar(idUsuario, evento = null) {
-        console.log('[MISSÕES] Iniciando:', idUsuario);
-        await Missoes.preparar()
+static async processar(idUsuario, evento = null) {
+    console.log('[MISSÕES] Iniciando:', idUsuario);
 
-        const conexao = Conexao.connect()
+    await Missoes.preparar();
 
-        try {
-            await consultar(
-                conexao,
-                'START TRANSACTION'
-            )
-console.log('[MISSÕES] Transação iniciada:', idUsuario);
-            // Serializa as atualizações da mesma conta.
-            const usuarios = await consultar(
-                conexao,
-                `
-                    SELECT id_usuario
-                    FROM usuarios
-                    WHERE id_usuario = ?
-                `,
-                [idUsuario]
-            )
-console.log('[MISSÕES] Usuário bloqueado:', idUsuario);
+    const pool = await Conexao.connect();
+    const conexao = await pool.getConnection();
+
+    try {
+        await conexao.beginTransaction();
+
+        console.log('[MISSÕES] Transação iniciada:', idUsuario);
+
+        const usuarios = await consultar(
+            conexao,
+            `
+                SELECT id_usuario
+                FROM usuarios
+                WHERE id_usuario = ?
+            `,
+            [idUsuario]
+        );
+
+        console.log('[MISSÕES] Usuário bloqueado:', idUsuario);
+
+        // Continue aqui com o restante da lógica atual.
             if (!usuarios.length) {
                 throw erroCliente(
                     'Usuário não encontrado.'
                 )
             }
+            console.log('[MISSÕES] Buscando missões');
 
-            let missoes = await Missoes.buscar(
-                conexao,
-                idUsuario
-            )
+            let missoes = await Missoes.buscar(conexao, idUsuario);
+
+            console.log('[MISSÕES] Missões encontradas:', missoes.length);
 
             if (!missoes.length) {
-                const sorteadas = await consultar(
-                    conexao,
-                    `
+            const placeholders = TIPOS_MISSAO.map(() => '?').join(', ');
+
+            const sorteadas = await consultar(
+                conexao,
+                `
                     SELECT id_missao
                     FROM missoes
                     WHERE ativa = 1
-                      AND tipo IN (?)
+                    AND tipo IN (${placeholders})
                     ORDER BY RAND()
                     LIMIT 3
-                    `,
-                    [TIPOS_MISSAO]
-                )
+                `,
+                TIPOS_MISSAO
+            );
 
                 for (const missao of sorteadas) {
                     await consultar(
@@ -279,13 +273,13 @@ console.log('[MISSÕES] Usuário bloqueado:', idUsuario);
                 )
             }
 
+            console.log('[MISSÕES] Registrando evento');
+
             const registrado = evento
-                ? await Missoes.registrar(
-                    conexao,
-                    idUsuario,
-                    evento
-                )
-                : false
+                ? await Missoes.registrar(conexao, idUsuario, evento)
+                : false;
+
+            console.log('[MISSÕES] Evento registrado:', registrado);
 
             const eventos = await consultar(
                 conexao,
@@ -399,30 +393,22 @@ console.log('[MISSÕES] Usuário bloqueado:', idUsuario);
                 }
             }
         }
-            const resultado = await Missoes.buscar(
-                conexao,
-                idUsuario
-            )
+        const resultado = await Missoes.buscar(conexao, idUsuario);
 
-            await consultar(
-                conexao,
-                'COMMIT'
-            )
+        await conexao.commit();
 
-            return {
-                missoes: resultado,
-                xp_ganho: xpGanho,
-                registrado
-            }
+        return {
+            missoes: resultado,
+            xp_ganho: xpGanho,
+            registrado
+        };
+
         } catch (erro) {
-            await consultar(
-                conexao,
-                'ROLLBACK'
-            ).catch(() => {})
+            await conexao.rollback();
+            throw erro;
 
-            throw erro
         } finally {
-            conexao.end()
+            conexao.release();
         }
     }
 
@@ -734,9 +720,9 @@ console.log('[MISSÕES] Usuário bloqueado:', idUsuario);
 
         return registrado
     }
-    static buscarOuCriarMissoes(idUsuario) {
-        return new Promise((resolve, reject) => {
-            const connection = Conexao.connect();
+    static async buscarOuCriarMissoes(idUsuario) {
+
+            const connection = await Conexao.connect();
             const sqlBuscar = `
                 SELECT
                     um.id_usuario_missao,
@@ -759,96 +745,66 @@ console.log('[MISSÕES] Usuário bloqueado:', idUsuario);
                     AND um.data_missao = CURDATE()
                 ORDER BY um.id_usuario_missao
             `;
-            connection.query(
-                sqlBuscar,
-                [idUsuario],
-                (erroBusca, missoesDoDia) => {
-                    if (erroBusca) {
-                        connection.end();
-                        return reject(erroBusca);
-                    }
-                    if (missoesDoDia.length > 0) {
-                        connection.end();
-                        return resolve({
-                            missoes: missoesDoDia
-                        });
-                    }
-                    const sqlSorteio = `
-                        SELECT
-                            id_missao,
-                            missao,
-                            descricao,
-                            tipo,
-                            meta,
-                            xp_recompensa
-                        FROM missoes
-                        WHERE ativa = 1
-                        ORDER BY RAND()
-                        LIMIT 3
-                    `;
-                    connection.query(
-                        sqlSorteio,
-                        (erroSorteio, missoesSorteadas) => {
-                            if (erroSorteio) {
-                                connection.end();
-                                return reject(erroSorteio);
-                            }
-                            if (missoesSorteadas.length < 3) {
-                                connection.end();
-                                return reject(
-                                    new Error(
-                                        'Não existem três missões ativas disponíveis.'
-                                    )
-                                );
-                            }
-                            const valores = missoesSorteadas.map((missao) => [
-                                idUsuario,
-                                missao.id_missao,
-                                new Date(),
-                                0,
-                                0,
-                                0
-                            ]);
-                            const sqlInserir = `
-                                INSERT INTO usuarios_missoes (
-                                    id_usuario,
-                                    id_missao,
-                                    data_missao,
-                                    progresso,
-                                    concluida,
-                                    recompensa_entregue
-                                )
-                                VALUES ?
-                            `;
-                            connection.query(
-                                sqlInserir,
-                                [valores],
-                                (erroInsercao) => {
-                                    if (erroInsercao) {
-                                        connection.end();
-                                        return reject(erroInsercao);
-                                    }
-                                    connection.query(
-                                        sqlBuscar,
-                                        [idUsuario],
-                                        (erroFinal, resultadoFinal) => {
-                                            connection.end();
-                                            if (erroFinal) {
-                                                return reject(erroFinal);
-                                            }
-                                            resolve({
-                                                missoes: resultadoFinal
-                                            });
-                                        }
-                                    );
-                                }
-                            );
-                        }
-                    );
-                }
-            );
-        });
-    }
+
+            const [missoesDoDia] = await connection.execute(sqlBuscar, [idUsuario])
+
+            if (missoesDoDia.length > 0) {
+                return {
+                    missoes: missoesDoDia
+                };
+            }
+
+            const sqlSorteio = `
+                SELECT
+                    id_missao,
+                    missao,
+                    descricao,
+                    tipo,
+                    meta,
+                    xp_recompensa
+                FROM missoes
+                WHERE ativa = 1
+                ORDER BY RAND()
+                LIMIT 3
+            `;
+        
+            const [missoesSorteadas] = await connection.execute(sqlSorteio)
+
+            if (missoesSorteadas.length < 3) {
+                return (
+                    new Error(
+                        'Não existem três missões ativas disponíveis.'
+                    )
+                );
+            }
+               
+            const valores = missoesSorteadas.map((missao) => [
+                idUsuario,
+                missao.id_missao,
+                new Date(),
+                0,
+                0,
+                0
+            ]);
+
+            const sqlInserir = `
+                INSERT INTO usuarios_missoes (
+                    id_usuario,
+                    id_missao,
+                    data_missao,
+                    progresso,
+                    concluida,
+                    recompensa_entregue
+                )
+                VALUES ?
+            `;
+
+            const [inserir] = await connection.execute(sqlInserir, [valores])
+            
+            const [resultadoFinal] = await connection.execute(sqlBuscar, [idUsuario])
+
+            return {missoes: resultadoFinal}
+        }
 }
 
 export default Missoes

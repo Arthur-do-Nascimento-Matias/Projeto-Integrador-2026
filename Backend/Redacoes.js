@@ -2,10 +2,9 @@ import Conexao from './Conexao.js'
 
 class Redacoes {
 
-    static listarTemas() {
-        return new Promise((resolve, reject) => {
+    static async listarTemas() {
 
-            const connection = Conexao.connect()
+            const connection = await Conexao.connect()
 
             const sql = `
                 SELECT
@@ -18,30 +17,17 @@ class Redacoes {
                     xp_recompensa
 
                 FROM temas_redacao
-
                 WHERE ativo = 1
-
                 ORDER BY criado_em DESC
             `
 
-            connection.query(sql, (error, temas) => {
-
-                connection.end()
-
-                if (error) {
-                    reject(error)
-                    return
-                }
-
-                resolve(temas)
-            })
-        })
+            const [temas] = await connection.execute(sql)
+            return temas
     }
 
-    static buscarTema(idTema) {
-        return new Promise((resolve, reject) => {
+    static async buscarTema(idTema) {
 
-            const connection = Conexao.connect()
+            const connection = await Conexao.connect()
 
             const sql = `
                 SELECT
@@ -61,22 +47,11 @@ class Redacoes {
                 LIMIT 1
             `
 
-            connection.query(sql, [idTema], (error, temas) => {
-
-                connection.end()
-
-                if (error) {
-                    reject(error)
-                    return
-                }
-
-                resolve(temas[0] || null)
-            })
-        })
+            const [temas] = await connection.execute(sql, [idTema])
+            return(temas[0] || null)
     }
 
-    static salvarRascunho(dados) {
-        return new Promise((resolve, reject) => {
+    static async salvarRascunho(dados) {
 
             const idUsuario = Number(dados.id_usuario)
             const idTema = Number(dados.id_tema)
@@ -92,7 +67,7 @@ class Redacoes {
                 return
             }
 
-            const connection = Conexao.connect()
+            const connection = await Conexao.connect()
 
             const sqlBuscar = `
                 SELECT id_redacao
@@ -108,58 +83,41 @@ class Redacoes {
                 LIMIT 1
             `
 
-            connection.query(
-                sqlBuscar,
-                [idUsuario, idTema],
-                (error, rascunhos) => {
+            const [rascunhos] = await connection.execute(
+                sqlBuscar, 
+                [
+                    idUsuario, 
+                    idTema
+                ])
 
-                    if (error) {
-                        connection.end()
-                        reject(error)
-                        return
-                    }
 
-                    if (rascunhos.length > 0) {
+                 if (rascunhos.length > 0) {
 
-                        const idRedacao = rascunhos[0].id_redacao
+                    const idRedacao = rascunhos[0].id_redacao
 
-                        const sqlAtualizar = `
-                            UPDATE redacoes
+                    const sqlAtualizar = `
+                        UPDATE redacoes
+                        SET
+                            titulo = ?,
+                            conteudo = ?,
+                            quantidade_palavras = ?
+                        WHERE id_redacao = ?
+                    `
 
-                            SET
-                                titulo = ?,
-                                conteudo = ?,
-                                quantidade_palavras = ?
+                    const [atualizar] = await connection.execute(
+                        sqlAtualizar,
+                        [
+                            titulo,
+                            conteudo,
+                            quantidadePalavras,
+                            idRedacao
+                        ])
 
-                            WHERE id_redacao = ?
-                        `
-
-                        connection.query(
-                            sqlAtualizar,
-                            [
-                                titulo,
-                                conteudo,
-                                quantidadePalavras,
-                                idRedacao
-                            ],
-                            (error) => {
-
-                                connection.end()
-
-                                if (error) {
-                                    reject(error)
-                                    return
-                                }
-
-                                resolve({
-                                    id_redacao: idRedacao,
-                                    criado: false,
-                                    quantidade_palavras: quantidadePalavras
-                                })
-                            }
-                        )
-
-                        return
+                        return{
+                            id_redacao: idRedacao,
+                            criado: false,
+                            quantidade_palavras: quantidadePalavras
+                        }
                     }
 
                     const sqlInserir = `
@@ -175,7 +133,7 @@ class Redacoes {
                         VALUES (?, ?, ?, ?, 'rascunho', ?)
                     `
 
-                    connection.query(
+                    const [resultado] = await connection.execute(
                         sqlInserir,
                         [
                             idUsuario,
@@ -183,31 +141,20 @@ class Redacoes {
                             titulo,
                             conteudo,
                             quantidadePalavras
-                        ],
-                        (error, resultado) => {
-
-                            connection.end()
-
-                            if (error) {
-                                reject(error)
-                                return
-                            }
-
-                            resolve({
-                                id_redacao: resultado.insertId,
-                                criado: true,
-                                quantidade_palavras: quantidadePalavras
-                            })
-                        }
+                        ]
                     )
-                }
-            )
-        })
-    }
 
-   static buscarRascunho(idUsuario, idTema) {
-    return new Promise((resolve, reject) => {
-        const connection = Conexao.connect()
+                    return{
+                        id_redacao: resultado.insertId,
+                        criado: true,
+                        quantidade_palavras: quantidadePalavras
+                    }
+                }
+            
+    
+
+   static async buscarRascunho(idUsuario, idTema) {
+        const connection = await Conexao.connect()
 
         const sql = `
             SELECT
@@ -226,23 +173,13 @@ class Redacoes {
             LIMIT 1
         `
 
-        connection.query(sql, [idUsuario, idTema], (error, rascunhos) => {
-            connection.end()
+        const [rascunhos] = await connection.execute(sql, [idUsuario, idTema])
+            return(rascunhos[0] || null)
+        }
 
-            if (error) {
-                reject(error)
-                return
-            }
+    static async listarHistorico(idUsuario) {
 
-            resolve(rascunhos[0] || null)
-        })
-    })
-}
-
-    static listarHistorico(idUsuario) {
-        return new Promise((resolve, reject) => {
-
-            const connection = Conexao.connect()
+            const connection = await Conexao.connect()
 
             const sql = `
                 SELECT
@@ -276,27 +213,13 @@ class Redacoes {
                 ORDER BY r.atualizada_em DESC
             `
 
-            connection.query(
-                sql,
-                [idUsuario],
-                (error, historico) => {
-
-                    connection.end()
-
-                    if (error) {
-                        reject(error)
-                        return
-                    }
-
-                    resolve(historico)
-                }
-            )
-        })
+            const [historico] = await connection.execute(sql, [idUsuario])
+            return historico
     }
-        static listarReferencias() {
-        return new Promise((resolve, reject) => {
 
-            const connection = Conexao.connect()
+        static async listarReferencias() {
+
+            const connection = await Conexao.connect()
 
             const sql = `
                 SELECT
@@ -329,22 +252,10 @@ class Redacoes {
                 ORDER BY r.destaque DESC, r.criado_em DESC
             `
 
-            connection.query(sql, (error, referencias) => {
+            const [referencias] = await connection.execute(sql)
 
-                connection.end()
-
-                if (error) {
-                    reject(error)
-                    return
-                }
-
-                resolve(referencias)
-            })
-            
-        })
+            return referencias
     }
-    
 }
-
 
 export default Redacoes

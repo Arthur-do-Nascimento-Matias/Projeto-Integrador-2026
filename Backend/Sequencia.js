@@ -1,4 +1,4 @@
-import mysql from "mysql2";
+import Conexao from "./Conexao.js";
 
 function formatarData(data) {
     const ano = data.getFullYear();
@@ -10,17 +10,9 @@ function formatarData(data) {
 
 class Sequencia {
 
-    static streak(idUser) {
-        return new Promise((resolve, reject) => {
+    static async streak(idUser) {
 
-      const connection = mysql.createConnection({
-            host: process.env.DB_HOST || '127.0.0.1',
-            port: Number(process.env.DB_PORT || 3306),
-            user: process.env.DB_USER || 'root',
-            password: process.env.DB_PASSWORD || '',
-            database: process.env.DB_NAME || 'integrador',
-
-        });
+      const connection = await Conexao.connect()
 
             const hoje = formatarData(new Date());
 
@@ -42,50 +34,33 @@ class Sequencia {
                   )
             `;
 
-            connection.query(
+            const [update] = await connection.execute(
                 atualizar,
-                [hoje, hoje, idUser, hoje],
-                (erroUpdate) => {
+                [
+                    hoje,
+                    hoje,
+                    idUser,
+                    hoje
+                ])
 
-                    if (erroUpdate) {
-                        connection.end();
-                        console.error("Erro ao atualizar streak:", erroUpdate);
-                        return reject(erroUpdate);
-                    }
+                const consultar = `
+                    SELECT streak, ultima_atividade
+                    FROM usuarios
+                    WHERE id_usuario = ?
+                `;
 
-                    const consultar = `
-                        SELECT streak, ultima_atividade
-                        FROM usuarios
-                        WHERE id_usuario = ?
-                    `;
+                const [results] = await connection.execute(consultar, [idUser])
 
-                    connection.query(
-                        consultar,
-                        [idUser],
-                        (erroConsulta, results) => {
-
-                            connection.end();
-
-                            if (erroConsulta) {
-                                return reject(erroConsulta);
-                            }
-
-                            if (results.length === 0) {
-                                return reject(
-                                    new Error("Usuário não encontrado")
-                                );
-                            }
-
-                            resolve({
-                                streak: Number(results[0].streak) || 0,
-                                ultima_atividade: results[0].ultima_atividade
-                            });
-                        }
+                if (results.length === 0) {
+                    return (
+                        new Error("Usuário não encontrado")
                     );
                 }
-            );
-        });
-    }
-}
+                return{
+                    streak: Number(results[0].streak) || 0,
+                    ultima_atividade: results[0].ultima_atividade
+                };
+            }      
+        }
 
 export default Sequencia;

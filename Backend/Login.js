@@ -1,6 +1,5 @@
 import { expirarOfensiva } from './Ofensiva.js'
 import { renovarEnergia, consultar } from './Energia.js'
-import mysql from 'mysql2';
 import bcrypt from 'bcrypt'
 import crypto from 'crypto'
 import Conexao from './Conexao.js';
@@ -9,118 +8,91 @@ class Login {
 
     static sessoes = new Map()
 
-    static login(dados) {
 
-        return new Promise((resolve, reject) => {
+static async login(dados) {
 
-        const connection = Conexao.connect()
+        const connection = await Conexao.connect();
 
-            const sql = `
-                SELECT
-                    id_usuario,
-                    nome_de_exibicao,
-                    nome_de_usuario,
-                    email,
-                    senha,
-                    foto_perfil,
-                    energia,
-                    streak,
-                    xp,
-                    xp_semanal,
-                    posicao_ranking,
-                    divisao,
-                    atvidades_concluidas_portugues,
-                    atvidades_concluidas_matematica,
-                    atvidades_concluidas_ciencias,
-                    atvidades_concluidas_geografia,
-                    atvidades_concluidas_ingles,
-                    atvidades_concluidas_historia,
-                    atvidades_concluidas_geral
-                FROM usuarios
-                WHERE nome_de_usuario = ?
-                OR email = ?
-            `
+        const sql = `
+            SELECT
+                id_usuario,
+                nome_de_exibicao,
+                nome_de_usuario,
+                email,
+                senha,
+                foto_perfil,
+                energia,
+                streak,
+                xp,
+                xp_semanal,
+                posicao_ranking,
+                divisao,
+                atvidades_concluidas_portugues,
+                atvidades_concluidas_matematica,
+                atvidades_concluidas_ciencias,
+                atvidades_concluidas_geografia,
+                atvidades_concluidas_ingles,
+                atvidades_concluidas_historia,
+                atvidades_concluidas_geral
+            FROM usuarios
+            WHERE nome_de_usuario = ?
+            OR email = ?
+        `;
 
-            connection.query(
-                sql,
-                [dados.emailOuUsuario, dados.emailOuUsuario],
-                function (error, results) {
+        const [results] = await connection.execute(sql, [
+            dados.emailOuUsuario,
+            dados.emailOuUsuario
+        ]);
 
-                    if (error) {
-                        connection.end()
-                        reject(error)
-                        return
-                    }
+        if (results.length === 0) {
+            return {
+                message: 'Login ou senha incorretos'
+            };
+        }
 
-                    if (results.length === 0) {
-                        connection.end()
+        const usuario = results[0];
 
-                        resolve({
-                            message: 'Login ou senha incorretos'
-                        })
+        // Verifica a senha
+        const senhaCorreta = await bcrypt.compare(
+            dados.senha,
+            usuario.senha
+        );
 
-                        return
-                    }
+        if (!senhaCorreta) {
+            return {
+                message: 'Login ou senha incorretos'
+            };
+        }
 
-                    const usuario = results[0]
+        // Atualiza energia e ofensiva
+        await renovarEnergia(connection, usuario.id_usuario);
+        await expirarOfensiva(connection, usuario.id_usuario);
 
-                    bcrypt.compare(
-                        dados.senha,
-                        usuario.senha,
-                        async function (err, senhaCorreta) {
+        const atualizados = await consultar(
+            connection,
+            'SELECT energia, streak FROM usuarios WHERE id_usuario = ?',
+            [usuario.id_usuario]
+        );
 
-                            if (err) {
-                                connection.end()
-                                reject(err)
-                                return
-                            }
+        if (!atualizados.length) {
+            throw new Error('Usuário não encontrado.');
+        }
 
-                            if (!senhaCorreta) {
-                                connection.end()
+        usuario.energia = atualizados[0].energia;
+        usuario.streak = atualizados[0].streak;
 
-                                resolve({
-                                    message: 'Login ou senha incorretos'
-                                })
+        // Gera token da sessão
+        const token = crypto.randomBytes(32).toString('hex');
 
-                                return
-                            }
+        Login.sessoes.set(token, usuario.id_usuario);
 
-                            try {
-                                await renovarEnergia(connection, usuario.id_usuario)
-                                await expirarOfensiva(connection, usuario.id_usuario)
-                                const atualizados = await consultar(connection,
-                                    'SELECT energia, streak FROM usuarios WHERE id_usuario = ?',
-                                    [usuario.id_usuario])
-                                if (!atualizados.length) throw new Error('Usuário não encontrado.')
-                                usuario.energia = atualizados[0].energia
-                                usuario.streak = atualizados[0].streak
-                            } catch (erro) {
-                                connection.end()
-                                reject(erro)
-                                return
-                            }
-
-                            // =========================
-                            // GERA TOKEN DA SESSÃO
-                            // =========================
-
-                            const token = crypto.randomBytes(32).toString('hex')
-
-                            Login.sessoes.set(token, usuario.id_usuario)
-
-                            connection.end()
-
-                            resolve({
-                                ok: true,
-                                token,
-                                usuario
-                            })
-                        }
-                    )
-                }
-            )
-        })
+        return {
+            ok: true,
+            token,
+            usuario
+        };
     }
+
 
     static autenticar(token) {
 

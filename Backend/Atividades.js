@@ -11,8 +11,8 @@ class Atividades{
         this.respostaCertas = respostaCertas
     }
     static async getAtividades(param) {
-        const connection = Conexao.connect();
-        try {
+        const connection = await Conexao.connect();
+
             await renovarEnergia(connection, param.id);
             const usuarios = await consultar(connection,
                 'SELECT energia FROM usuarios WHERE id_usuario = ?', [param.id]);
@@ -32,11 +32,9 @@ class Atividades{
                 'SELECT * FROM alternativas WHERE id_pergunta = ?',
                 [perguntas[0].id_pergunta]);
             return { perguntas, alternativas };
-        } finally {
-            connection.end();
-        }
+        
     }
-    static criarTrilha(id, idUser) {
+    static async criarTrilha(id, idUser) {
         const colunas = [
             'atvidades_concluidas_geral',
             'atvidades_concluidas_matematica',
@@ -46,31 +44,21 @@ class Atividades{
             'atvidades_concluidas_ciencias',
             'atvidades_concluidas_ingles'
         ];
-        return new Promise((resolve, reject) => {
-            const connection = Conexao.connect();
-            console.log("ID da matéria:", id);
-            console.log("ID do usuário:", idUser);
-            const sql = `
-                SELECT
-                    p.*,
-                    u.${colunas[id]} AS atividades_concluidas
-                FROM perguntas p
-                JOIN usuarios u ON u.id_usuario = ?
-                WHERE p.id_materia = ?
-                ORDER BY p.ordem ASC;
+        const connection = await Conexao.connect();
+        console.log("ID da matéria:", id);
+        console.log("ID do usuário:", idUser);
+        const sql = `
+            SELECT
+                p.*,
+                u.${colunas[id]} AS atividades_concluidas
+            FROM perguntas p
+            JOIN usuarios u ON u.id_usuario = ?
+            WHERE p.id_materia = ?
+            ORDER BY p.ordem ASC;
 `;
-            connection.query(sql, [idUser, id], (error, indices) => {
-                connection.end();
-                if (error) {
-                    return reject(error);
-                }
-                console.log('here')
-                console.log(indices)
-                resolve({
-                    indices
-                });
-            });
-        });
+        const [indices] = await connection.execute(sql, [idUser, id])
+
+        return{indices};
     }
     static async atualizarAtividade(dados) {
         const colunas = [
@@ -97,13 +85,15 @@ class Atividades{
         }
         const coluna = colunas[materia];
         const xp = 50;
-        const connection = Conexao.connect();
-        const query = (sql, params) => new Promise((resolve, reject) => {
-            connection.query(sql, params, (erro, resultado) => erro ? reject(erro) : resolve(resultado));
-        });
+        const pool = await Conexao.connect();
+        const connection = await pool.getConnection();
+        const query = async(sql, params) => {
+            const [resultado] = await connection.execute(sql, params)
+            return resultado
+        };
         let transacaoAberta = false;
         try {
-            await query('START TRANSACTION');
+            await connection.beginTransaction();
             transacaoAberta = true;
             await renovarEnergia(connection, idUsuario);
             // Compare e atualize na mesma instrução SQL: duas chamadas concorrentes
@@ -128,7 +118,7 @@ class Atividades{
                   AND energia > 0
             `, [atividade, xp, xp, idUsuario, atividade - 1]);
             if (resultado.affectedRows === 1) {
-                await query('COMMIT');
+                await connection.commit();
                 transacaoAberta = false;
                 return { registrada: true, jaRegistrada: false, xp_ganho: xp, atividades_concluidas: atividade };
             }
@@ -139,18 +129,15 @@ class Atividades{
             if (!usuarios.length) throw falha('Usuário não encontrado.', 404);
             const concluidas = Number(usuarios[0].concluidas);
             if (concluidas >= atividade) {
-                await query('COMMIT');
+                await connection.commit();
                 transacaoAberta = false;
                 return { registrada: false, jaRegistrada: true, xp_ganho: 0, atividades_concluidas: concluidas };
             }
             if (Number(usuarios[0].energia) <= 0) throw falha('Energia insuficiente.', 403);
             throw falha('Esta atividade ainda está bloqueada. Atualize a trilha.', 409);
         } finally {
-            try {
-                if (transacaoAberta) await query('ROLLBACK');
-            } finally {
-                connection.end();
-            }
+           await connection.rollback(); 
+           connection.release()
         }
     }
 }

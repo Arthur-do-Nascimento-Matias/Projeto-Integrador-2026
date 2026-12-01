@@ -2,7 +2,6 @@ import Conexao from "./Conexao.js"
 
 class Ranking {
      static async getPosicao(idUser) {
-        return new Promise((resolve, reject) => {
             const connection = Conexao.connect()
             const sql = `SELECT posicao
                             FROM (
@@ -14,20 +13,15 @@ class Ranking {
                                 FROM usuarios
                             ) AS ranking
                             WHERE id_usuario = ?;`
-            connection.query(sql, [idUser], (error, results) => {
-                if(error) {
-                    connection.end()
-                    return reject(error)
-                }
-                connection.end()
-                resolve(results[0] ?? { posicao: null })
-            })
-        })
-    }
+
+            const [results] = await connection.execute(sql, [idUser])
+
+            return(results[0] ?? { posicao: null })
+            
+        } 
 
     static async getRanking() {
-        return new Promise((resolve, reject) => {
-            const connection = Conexao.connect();
+            const connection = await Conexao.connect();
             const sql = `SELECT
                             id_usuario,
                             nome_de_exibicao,
@@ -40,16 +34,10 @@ class Ranking {
                             xp_semanal DESC,
                             nome_de_exibicao ASC,
                             id_usuario ASC`
-            connection.query(sql, (error, lista) => {
-                if (error) {
-                    connection.end()
-                    return reject(error)
-                }
-                connection.end()
-                resolve(lista)
-            })
-        })
-    }
+
+            const [lista] = await connection.execute(sql)
+            return lista
+         }
 }
 
 export default Ranking

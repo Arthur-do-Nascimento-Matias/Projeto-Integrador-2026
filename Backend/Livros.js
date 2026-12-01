@@ -1,73 +1,42 @@
-import mysql from 'mysql2'
 import Conexao from './Conexao.js'
 
 class Livros{
 
-   static booksSearch() {
+   static async booksSearch() {
 
-    return new Promise((resolve, reject) => {
-
-      const connection = Conexao.connect()
+      const connection = await Conexao.connect()
 
         const sql = `
             SELECT capaLivro, idLivro, NomeLivro, autorLivro
             FROM livros
         `
 
-        connection.query(sql, function(error, results) {
+        const [results] = await connection.execute(sql)
 
-            if (error) {
-                connection.end()
-                reject(error)
-                return
-            }
+        const capas = results.map(element => ({
+            img: element.capaLivro
+                ? element.capaLivro.toString('base64')
+                : null,
 
-            const capas = results.map(element => {
+            id: element.idLivro,
+            titulo: element.NomeLivro,
+            autorLivro: element.autorLivro 
+        }))
 
-                return {
-                    img: element.capaLivro
-                        ? element.capaLivro.toString('base64')
-                        : null,
+        return capas
+    }
 
-                    id: element.idLivro,
-                    titulo: element.NomeLivro,
-                    autorLivro: element.autorLivro
-                }
-            })
+    static async openBook(param) {
 
-            connection.end()
-
-            resolve(capas)
-        })
-    })
-}
-
-    static openBook(param) {
-
-        return new Promise((resolve, reject) => {
-
-      const connection = Conexao.connect()
-
-        let idLivro = param.id
-
+            const connection = await Conexao.connect()
+            let idLivro = param.id
             var sql = 'select pdfLivro from livros where idLivro=?'
 
-            connection.query(sql, idLivro, function(error, results) {
-                
-            if (error) {
-                connection.end()
-                reject(error)
-                return
-            }
+            const [results] = await connection.execute(sql, [idLivro])
 
             const pdf = results[0].pdfLivro;
+            return pdf
 
-            connection.end()
-
-            resolve(pdf);
-
-            })
-         })   
         }
     }
     

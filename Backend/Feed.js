@@ -2,8 +2,7 @@ import Conexao from './Conexao.js'
 
 class Feed {
 
-
-    static listarDenuncias() {
+    static async listarDenuncias() {
     const sql = `
         SELECT
             d.id_denuncia,
@@ -68,7 +67,7 @@ class Feed {
     return Feed.executar(sql)
 }
 
-static resolverDenuncia(idDenuncia, acao) {
+static async resolverDenuncia(idDenuncia, acao) {
     if (!idDenuncia) {
         return Promise.reject(
             new Error('Informe uma denúncia válida.')
@@ -145,23 +144,16 @@ static resolverDenuncia(idDenuncia, acao) {
             })
         })
 }
-    static executar(sql, valores = []) {
-        return new Promise((resolve, reject) => {
-            const connection = Conexao.connect()
+    static async executar(sql, valores = []) {
 
-            connection.query(sql, valores, (erro, resultado) => {
-                connection.end()
+            const connection = await Conexao.connect()
 
-                if (erro) {
-                    return reject(erro)
-                }
+            const [resultado] = await connection.execute(sql, valores)
 
-                resolve(resultado)
-            })
-        })
+            return resultado
     }
 
-    static listarComunidades() {
+    static async listarComunidades() {
         const sql = `
             SELECT
                 c.id_comunidade,
@@ -182,7 +174,7 @@ static resolverDenuncia(idDenuncia, acao) {
         return Feed.executar(sql)
     }
 
-    static listarPosts(idUsuario, filtros) {
+    static async listarPosts(idUsuario, filtros) {
         const valores = [idUsuario]
         let condicaoComunidade = ''
 
@@ -259,7 +251,7 @@ static resolverDenuncia(idDenuncia, acao) {
         })
     }
 
-    static buscarPost(idPost, idUsuario) {
+    static async buscarPost(idPost, idUsuario) {
         const sqlPost = `
             SELECT
                 p.id_post,
@@ -358,7 +350,7 @@ static resolverDenuncia(idDenuncia, acao) {
         })
     }
 
-    static criarPost(dados) {
+    static async criarPost(dados) {
         const titulo = dados.titulo?.trim()
         const conteudo = dados.conteudo?.trim()
 
@@ -394,7 +386,7 @@ static resolverDenuncia(idDenuncia, acao) {
         }))
     }
 
-    static votarPost(idPost, idUsuario, tipo) {
+    static async votarPost(idPost, idUsuario, tipo) {
         if (!['positivo', 'negativo'].includes(tipo)) {
             return Promise.reject(
                 new Error('Tipo de voto inválido.')
@@ -413,7 +405,7 @@ static resolverDenuncia(idDenuncia, acao) {
         return Feed.executar(sql, [idPost, idUsuario, tipo])
     }
 
-    static criarComentario(dados) {
+    static async criarComentario(dados) {
         const conteudo = dados.conteudo?.trim()
 
         if (!dados.id_post || !conteudo) {
@@ -446,7 +438,7 @@ static resolverDenuncia(idDenuncia, acao) {
         }))
     }
 
-    static denunciar(dados) {
+    static async denunciar(dados) {
         const motivos = [
             'ofensivo',
             'spam',
@@ -483,7 +475,7 @@ static resolverDenuncia(idDenuncia, acao) {
         ])
     }
 
-    static usuarioEhAdmin(idUsuario) {
+    static async usuarioEhAdmin(idUsuario) {
         const sql = `
             SELECT adm
             FROM usuarios
@@ -496,7 +488,7 @@ static resolverDenuncia(idDenuncia, acao) {
         })
     }
 
-    static ocultarConteudo(dados) {
+    static async ocultarConteudo(dados) {
         const tabela = dados.tipo === 'comentario'
             ? 'comentarios_posts'
             : 'posts'
